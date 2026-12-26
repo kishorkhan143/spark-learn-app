@@ -3704,39 +3704,43 @@ function GameCoachPanel({ coach, onHint, reducedMotion, language = "en-IN", cust
   return (
     <aside
       aria-label="Game Guide"
-      className="w-full md:w-[228px] lg:w-[264px] xl:w-[292px] shrink-0 rounded-[22px] md:rounded-[28px] bg-[#F8FBFF] border border-[#DCE8F2] p-3 md:p-5 lg:p-6 sl-card-clay flex flex-row md:flex-col items-center justify-between md:justify-center gap-3 md:gap-5 text-left md:text-center"
+      className="w-full md:w-[228px] lg:w-[264px] xl:w-[292px] shrink-0 rounded-[20px] md:rounded-[28px] bg-[#F8FBFF] border border-[#DCE8F2] p-3 md:p-5 lg:p-6 sl-card-clay flex flex-col items-stretch md:items-center md:justify-center gap-2 md:gap-5 text-left md:text-center"
     >
-      <div className="shrink-0 w-11 h-11 md:w-28 md:h-28 lg:w-32 lg:h-32">
-        <SmartAsset
-          name={coach.happy ? "owl-happy.webp" : "owl.webp"}
-          alt="Owl guide"
-          reducedMotion={reducedMotion}
-          waving={false}
-          dancing={coach.happy}
-          className="w-full h-full"
-          customArt={customArt}
-        />
+      <div className="flex flex-row md:flex-col items-center gap-2.5 md:gap-4 min-w-0">
+        <div className="shrink-0 w-10 h-10 md:w-28 md:h-28 lg:w-32 lg:h-32">
+          <SmartAsset
+            name={coach.happy ? "owl-happy.webp" : "owl.webp"}
+            alt="Owl guide"
+            reducedMotion={reducedMotion}
+            waving={false}
+            dancing={coach.happy}
+            className="w-full h-full"
+            customArt={customArt}
+          />
+        </div>
+        <p className="min-w-0 flex-1 md:flex-none text-[0.86em] md:text-[1.04em] lg:text-[1.12em] font-bold text-[#1E293B] leading-snug break-words">
+          {coach.msg}
+        </p>
       </div>
-      <p className="min-w-0 flex-1 md:flex-none text-[0.84em] md:text-[1.04em] lg:text-[1.12em] font-bold text-[#1E293B] leading-snug break-words">
-        {coach.msg}
-      </p>
-      <div className="shrink-0 flex flex-row md:flex-col items-center gap-2 md:gap-3 md:w-full">
-        {coach.badge && (
-          <span className="px-3 md:px-5 py-1 md:py-1.5 rounded-full bg-[#4F84BF] text-white text-[0.76em] md:text-[0.9em] font-extrabold whitespace-nowrap sl-chip-blue">
-            {coach.badge}
-          </span>
-        )}
-        {coach.hasHint && onHint && (
-          <button
-            type="button"
-            onClick={onHint}
-            className="px-3 md:px-5 py-1.5 md:py-2.5 md:w-full rounded-xl md:rounded-2xl bg-[#4F84BF] border border-[#4273AB] text-white text-[0.78em] md:text-[0.95em] font-bold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer hover:bg-[#4273AB] sl-btn-clay"
-          >
-            <HelpCircle className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />
-            <span className="hidden sm:inline">{tFor(language, "hint")}</span>
-          </button>
-        )}
-      </div>
+      {(coach.badge || (coach.hasHint && onHint)) && (
+        <div className="flex flex-row md:flex-col items-center justify-end md:justify-center gap-2 md:gap-3 md:w-full">
+          {coach.badge && (
+            <span className="px-3 md:px-5 py-1 md:py-1.5 rounded-full bg-[#4F84BF] text-white text-[0.75em] md:text-[0.9em] font-extrabold whitespace-nowrap sl-chip-blue">
+              {coach.badge}
+            </span>
+          )}
+          {coach.hasHint && onHint && (
+            <button
+              type="button"
+              onClick={onHint}
+              className="px-3.5 md:px-5 py-1 md:py-2.5 md:w-full rounded-xl md:rounded-2xl bg-[#4F84BF] border border-[#4273AB] text-white text-[0.76em] md:text-[0.95em] font-bold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer hover:bg-[#4273AB] sl-btn-clay"
+            >
+              <HelpCircle className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />
+              <span>{tFor(language, "hint")}</span>
+            </button>
+          )}
+        </div>
+      )}
     </aside>
   );
 }
@@ -3805,8 +3809,113 @@ function OwlCoachBar({ msg, happy = false, onHint, reducedMotion, badge = "", cu
 }
 
 /* ============================================================================
- * 11. SIX DISTINCT PLAYABLE GAMES (KG to Grade 5)
+ * 11. REUSABLE POINTER DRAG-AND-DROP HOOK + SIX PLAYABLE GAMES (KG to Grade 5)
  * ========================================================================== */
+function usePointerDrag({ onDrop, onPickup, padding = 18 }) {
+  const targetRefs = useRef({});
+  const dragRef = useRef(null);
+  const justDraggedRef = useRef(false);
+  const onDropRef = useRef(onDrop);
+  const onPickupRef = useRef(onPickup);
+  onDropRef.current = onDrop;
+  onPickupRef.current = onPickup;
+
+  const [dragState, setDragState] = useState(null);
+  const [hoverId, setHoverId] = useState(null);
+
+  const registerTarget = useCallback(
+    (id) => (el) => {
+      if (el) targetRefs.current[id] = el;
+      else delete targetRefs.current[id];
+    },
+    []
+  );
+
+  const hitTest = useCallback(
+    (x, y) => {
+      for (const [id, el] of Object.entries(targetRefs.current)) {
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        if (
+          x >= r.left - padding &&
+          x <= r.right + padding &&
+          y >= r.top - padding &&
+          y <= r.bottom + padding
+        ) {
+          return id;
+        }
+      }
+      return null;
+    },
+    [padding]
+  );
+
+  useEffect(() => {
+    const onMove = (e) => {
+      const cur = dragRef.current;
+      if (!cur || e.pointerId !== cur.pointerId) return;
+      const dx = e.clientX - cur.x;
+      const moved = cur.moved || Math.hypot(e.clientX - cur.startX, e.clientY - cur.startY) > 6;
+      const over = moved ? hitTest(e.clientX, e.clientY) : null;
+      const next = {
+        ...cur,
+        x: e.clientX,
+        y: e.clientY,
+        tilt: Math.max(-16, Math.min(16, dx * 0.85)),
+        moved,
+      };
+      dragRef.current = next;
+      setHoverId(over);
+      setDragState(next);
+    };
+
+    const finish = (e, canceled = false) => {
+      const cur = dragRef.current;
+      if (!cur || e.pointerId !== cur.pointerId) return;
+      const over = !canceled && cur.moved ? hitTest(e.clientX, e.clientY) : null;
+      dragRef.current = null;
+      setDragState(null);
+      setHoverId(null);
+      if (cur.moved) {
+        justDraggedRef.current = true;
+        setTimeout(() => {
+          justDraggedRef.current = false;
+        }, 60);
+        if (over) onDropRef.current?.(cur.item, over);
+      }
+    };
+
+    const onUp = (e) => finish(e, false);
+    const onCancel = (e) => finish(e, true);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+    };
+  }, [hitTest]);
+
+  const startDrag = useCallback((e, item) => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+    onPickupRef.current?.(item);
+    const init = {
+      item,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      x: e.clientX,
+      y: e.clientY,
+      tilt: 0,
+      moved: false,
+    };
+    dragRef.current = init;
+    setDragState(init);
+  }, []);
+
+  return { dragState, hoverId, registerTarget, startDrag, justDraggedRef };
+}
 
 /* --- KG: Colour Garden (Colour / Shape / Size) with Drag, Tap & Keyboard --- */
 function KGColourGardenGame({ level, settings, voice, sounds, onWin, customArt }) {
@@ -3874,12 +3983,9 @@ function KGColourGardenGame({ level, settings, voice, sounds, onWin, customArt }
   const [tries, setTries] = useState(0);
   const [msg, setMsg] = useState(() => getLevelPrompt(level, lang));
   const [happy, setHappy] = useState(false);
-  const [dragState, setDragState] = useState(null);
-  const [hoverBasket, setHoverBasket] = useState(null);
   const [basketAnim, setBasketAnim] = useState({});
   const [basketBurst, setBasketBurst] = useState({});
   const [wrongItemAnim, setWrongItemAnim] = useState({ id: null, nonce: 0 });
-  const basketRefs = useRef({});
 
   useEffect(() => {
     setMsg(getLevelPrompt(level, lang));
@@ -3968,41 +4074,24 @@ function KGColourGardenGame({ level, settings, voice, sounds, onWin, customArt }
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedId, tray, baskets, placeItem]);
 
-  const handlePointerDown = (e, item) => {
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-    sounds.pickup();
-    setSelectedId(item.id);
-    setDragState({ item, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, tilt: 0, moved: false });
-  };
-
-  const handlePointerMove = (e) => {
-    if (!dragState) return;
-    const dx = e.clientX - dragState.x;
-    const moved = dragState.moved || Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) > 6;
-    let foundHover = null;
-    for (const b of baskets) {
-      const el = basketRefs.current[b.id];
-      if (!el) continue;
-      const r = el.getBoundingClientRect();
-      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
-        foundHover = b.id;
-      }
-    }
-    setHoverBasket(foundHover);
-    setDragState((p) => (p ? { ...p, x: e.clientX, y: e.clientY, tilt: Math.max(-18, Math.min(18, dx * 0.9)), moved } : null));
-  };
-
-  const handlePointerUp = () => {
-    if (!dragState) return;
-    if (dragState.moved && hoverBasket) {
-      placeItem(dragState.item.id, hoverBasket);
-    }
-    setDragState(null);
-    setHoverBasket(null);
-  };
+  const {
+    dragState,
+    hoverId: hoverBasket,
+    registerTarget: registerBasket,
+    startDrag: handlePointerDown,
+    justDraggedRef,
+  } = usePointerDrag({
+    onPickup: (item) => {
+      sounds.pickup();
+      setSelectedId(item.id);
+    },
+    onDrop: (item, basketId) => {
+      placeItem(item.id, basketId);
+    },
+  });
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-3.5 sm:gap-4 lg:gap-5 select-none" onPointerMove={handlePointerMove} onPointerUp={handlePointerUp}>
+    <div className="md:flex-1 md:min-h-0 flex flex-col gap-3 sm:gap-4 lg:gap-5 select-none">
       <OwlCoachBar
         msg={msg}
         happy={happy}
@@ -4025,7 +4114,7 @@ function KGColourGardenGame({ level, settings, voice, sounds, onWin, customArt }
       />
 
       {/* Tray */}
-      <div className="flex-1 rounded-[24px] bg-white border border-[#E2E8F0] p-3.5 sm:p-5 min-h-[150px] flex flex-wrap items-center justify-center content-center gap-3 sm:gap-4 sl-card-clay">
+      <div className="md:flex-1 rounded-[22px] sm:rounded-[24px] bg-white border border-[#E2E8F0] p-3 sm:p-5 min-h-[120px] sm:min-h-[150px] grid grid-cols-3 sm:flex sm:flex-wrap items-center justify-items-center sm:justify-center sm:content-center gap-2 sm:gap-4 sl-card-clay">
         {tray.map((item, idx) => {
           const sel = selectedId === item.id;
           const isWrong = wrongItemAnim.id === item.id;
@@ -4040,11 +4129,11 @@ function KGColourGardenGame({ level, settings, voice, sounds, onWin, customArt }
               }}
               onPointerDown={(e) => handlePointerDown(e, item)}
               onClick={() => {
-                if (dragState?.moved) return;
+                if (justDraggedRef.current) return;
                 setSelectedId(item.id);
                 voice.speak(item.short, undefined, `item-${item.id}`);
               }}
-              className={`w-[106px] h-[122px] sm:w-[132px] sm:h-[148px] lg:w-[152px] lg:h-[168px] xl:w-[166px] xl:h-[182px] rounded-[24px] bg-white border-2 p-2.5 sm:p-3 flex flex-col items-center justify-between gap-1.5 transition-all cursor-grab ${
+              className={`w-full max-w-[116px] sm:w-[132px] sm:max-w-none lg:w-[152px] xl:w-[166px] h-[106px] sm:h-[148px] lg:h-[168px] xl:h-[182px] rounded-[20px] sm:rounded-[24px] bg-white border-2 p-2 sm:p-3 flex flex-col items-center justify-between gap-1 sm:gap-1.5 transition-all cursor-grab active:cursor-grabbing ${
                 sel
                   ? "border-[#4F84BF] -translate-y-1.5 -rotate-2 shadow-xl ring-4 ring-[#D4E4F5]"
                   : "border-[#D4E4F5] sl-card-clay"
@@ -4077,7 +4166,7 @@ function KGColourGardenGame({ level, settings, voice, sounds, onWin, customArt }
           return (
             <button
               key={b.id}
-              ref={(el) => (basketRefs.current[b.id] = el)}
+              ref={registerBasket(b.id)}
               type="button"
               onClick={() => (selectedId ? placeItem(selectedId, b.id) : voice.speak(b.label, undefined, `basket-${b.id}`))}
               className={`relative rounded-[24px] p-3 sm:p-5 border-[3px] min-h-[150px] sm:min-h-[210px] flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer overflow-visible sl-card-clay ${
@@ -4253,19 +4342,19 @@ function Grade1ShapeDetectiveGame({ level, settings, voice, sounds, onWin, custo
     };
 
     return (
-      <div className="flex-1 min-h-0 flex flex-col gap-3.5 sm:gap-4">
+      <div className="md:flex-1 md:min-h-0 flex flex-col gap-3 sm:gap-4">
         <OwlCoachBar msg={msg} happy={happy} badge={`${foundIds.length}/${targetIds.length}`} reducedMotion={settings.reducedMotion} customArt={customArt} />
         {/* Target Magnifying Badge */}
-        <div className="rounded-[22px] bg-white border border-[#CFE2F4] px-5 py-3 flex items-center justify-center gap-4 w-full max-w-2xl mx-auto sl-card-clay">
-          <Search className={`w-7 h-7 text-[#4F84BF] shrink-0 ${!settings.reducedMotion ? "sl-float" : ""}`} />
-          <span className="font-extrabold text-[1.12em] sm:text-[1.24em] text-[#365980]">{huntRound.prompt}</span>
-          <div className={`w-12 h-12 sm:w-14 sm:h-14 bg-white rounded-xl p-1 shrink-0 sl-card-clay border border-[#CFE2F4] ${!settings.reducedMotion ? "sl-swish" : ""}`}>
+        <div className="rounded-[20px] sm:rounded-[22px] bg-white border border-[#CFE2F4] px-3.5 sm:px-5 py-2.5 sm:py-3 flex items-center justify-center gap-2.5 sm:gap-4 w-full max-w-2xl mx-auto sl-card-clay">
+          <Search className={`w-5 h-5 sm:w-7 sm:h-7 text-[#4F84BF] shrink-0 ${!settings.reducedMotion ? "sl-float" : ""}`} />
+          <span className="font-extrabold text-[0.94em] sm:text-[1.24em] text-[#365980] leading-snug text-center">{huntRound.prompt}</span>
+          <div className={`w-11 h-11 sm:w-14 sm:h-14 bg-white rounded-xl p-1 shrink-0 sl-card-clay border border-[#CFE2F4] ${!settings.reducedMotion ? "sl-swish" : ""}`}>
             <ClayPolygon shape={huntRound.targetShape} color={huntRound.targetColor} className="w-full h-full" />
           </div>
         </div>
 
         {/* Detective Grid Board */}
-        <div className="flex-1 min-h-0 grid grid-cols-3 grid-rows-3 gap-3 sm:gap-4 max-w-3xl mx-auto w-full bg-white p-3.5 sm:p-5 rounded-[26px] border border-[#E2E8F0] sl-card-clay">
+        <div className="md:flex-1 md:min-h-0 grid grid-cols-3 grid-rows-3 gap-2 sm:gap-4 max-w-3xl mx-auto w-full bg-white p-2.5 sm:p-5 rounded-[22px] sm:rounded-[26px] border border-[#E2E8F0] sl-card-clay">
           {huntRound.tokens.map((tok, idx) => {
             const found = foundIds.includes(tok.id);
             const isWrong = wrongAnim.id === tok.id;
@@ -4306,10 +4395,10 @@ function Grade1ShapeDetectiveGame({ level, settings, voice, sounds, onWin, custo
   const revealedOdd = foundIds.length > 0;
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col justify-center gap-5 sm:gap-7 pb-1">
+    <div className="md:flex-1 md:min-h-0 flex flex-col justify-center gap-4 sm:gap-7 pb-1">
       <OwlCoachBar msg={msg} happy={happy} badge={`Round ${roundIdx + 1}/${G1_ODD_ROUNDS.length}`} reducedMotion={settings.reducedMotion} customArt={customArt} />
-      <p className="text-center font-black text-[1.22em] sm:text-[1.48em] lg:text-[1.64em] text-[#365980]">{oddRound.prompt}</p>
-      <div className="flex-1 max-h-[380px] grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-5 lg:gap-6 w-full items-stretch">
+      <p className="text-center font-black text-[1.16em] sm:text-[1.48em] lg:text-[1.64em] text-[#365980]">{oddRound.prompt}</p>
+      <div className="md:flex-1 sm:max-h-[380px] grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-5 lg:gap-6 w-full items-stretch">
         {oddRound.cards.map((card) => {
           const highlighted = foundIds.includes(card.id);
           const isWrong = wrongAnim.id === card.id;
@@ -4414,12 +4503,12 @@ function Grade2FruitMarketGame({ level, settings, voice, sounds, onWin, customAr
     ];
   }, [level.kind, crateLabels, lang]);
 
-  const assignToCrate = (crateId) => {
-    if (!selectedId) {
-      setMsg("Tap a fruit first, then tap a wooden crate.");
+  const assignToCrate = (crateId, explicitFruitId = selectedId) => {
+    if (!explicitFruitId) {
+      setMsg(tFor(lang, "tapFruitFirst"));
       return;
     }
-    const fruit = tray.find((f) => f.id === selectedId);
+    const fruit = tray.find((f) => f.id === explicitFruitId);
     if (!fruit) return;
 
     const correct =
@@ -4437,7 +4526,7 @@ function Grade2FruitMarketGame({ level, settings, voice, sounds, onWin, customAr
       setHappy(true);
       setMsg(`Placed ${fruit.name} neatly!`);
       if (tray.length === 1 && level.kind !== "own-rule") {
-        setTimeout(() => onWin(level.winLine["en-IN"]), 650);
+        setTimeout(() => onWin(getLevelWinLine(level, lang)), 650);
       }
     } else {
       sounds.gentleReturn();
@@ -4448,8 +4537,24 @@ function Grade2FruitMarketGame({ level, settings, voice, sounds, onWin, customAr
     }
   };
 
+  const {
+    dragState: fruitDrag,
+    hoverId: hoverCrate,
+    registerTarget: registerCrate,
+    startDrag: startFruitDrag,
+    justDraggedRef: fruitJustDraggedRef,
+  } = usePointerDrag({
+    onPickup: (fruit) => {
+      sounds.pickup();
+      setSelectedId(fruit.id);
+    },
+    onDrop: (fruit, crateId) => {
+      assignToCrate(crateId, fruit.id);
+    },
+  });
+
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-3.5 sm:gap-4 lg:gap-5">
+    <div className="md:flex-1 md:min-h-0 flex flex-col gap-3 sm:gap-4 lg:gap-5 select-none">
       <OwlCoachBar msg={msg} happy={happy} badge={`${G2_FRUITS.length - tray.length}/${G2_FRUITS.length}`} reducedMotion={settings.reducedMotion} customArt={customArt} />
 
       {/* Custom rule label picker for Own Rule mode */}
@@ -4478,12 +4583,12 @@ function Grade2FruitMarketGame({ level, settings, voice, sounds, onWin, customAr
       )}
 
       {/* Market Counter Tray */}
-      <div className="flex-1 rounded-[24px] bg-white border border-[#E2E8F0] p-4 sm:p-5 min-h-[150px] flex flex-wrap items-center justify-center content-center gap-3 sm:gap-4 lg:gap-5 sl-card-clay">
+      <div className="md:flex-1 rounded-[22px] sm:rounded-[24px] bg-white border border-[#E2E8F0] p-3 sm:p-5 min-h-[120px] sm:min-h-[150px] grid grid-cols-3 sm:flex sm:flex-wrap items-center justify-items-center sm:justify-center sm:content-center gap-2 sm:gap-4 lg:gap-5 sl-card-clay">
         {tray.length === 0 && level.kind === "own-rule" ? (
           <button
             type="button"
             onClick={() => onWin("Creative grouping! You built and labelled your own stalls!")}
-            className="px-7 py-3 rounded-2xl bg-[#4F84BF] hover:bg-[#4273AB] text-white font-extrabold text-[1.05em] flex items-center gap-2 cursor-pointer sl-btn-clay"
+            className="col-span-3 px-7 py-3 rounded-2xl bg-[#4F84BF] hover:bg-[#4273AB] text-white font-extrabold text-[1.05em] flex items-center gap-2 cursor-pointer sl-btn-clay"
           >
             <CheckCircle2 className="w-5 h-5" />
             {tFor(lang, "saveMyFruitRule")}
@@ -4491,24 +4596,30 @@ function Grade2FruitMarketGame({ level, settings, voice, sounds, onWin, customAr
         ) : (
           tray.map((f, idx) => {
             const sel = selectedId === f.id;
+            const isDragging = fruitDrag?.moved && fruitDrag.item.id === f.id;
             return (
               <button
                 key={f.id}
                 type="button"
-                style={{ animationDelay: !sel ? `${(idx % 4) * 0.3}s` : undefined }}
+                style={{
+                  touchAction: "none",
+                  animationDelay: !sel && !isDragging ? `${(idx % 4) * 0.3}s` : undefined,
+                }}
+                onPointerDown={(e) => startFruitDrag(e, f)}
                 onClick={() => {
+                  if (fruitJustDraggedRef.current) return;
                   sounds.pickup();
                   setSelectedId((p) => (p === f.id ? null : f.id));
                   voice.speak(f.name, undefined, `fruit-${f.id}`);
                 }}
-                className={`w-[104px] h-[120px] sm:w-[132px] sm:h-[148px] lg:w-[148px] lg:h-[166px] xl:w-[162px] xl:h-[180px] rounded-[24px] bg-white border-2 p-2.5 sm:p-3.5 flex flex-col items-center justify-between gap-1.5 transition-all cursor-pointer ${
+                className={`w-full max-w-[112px] sm:w-[132px] sm:max-w-none lg:w-[148px] xl:w-[162px] h-[106px] sm:h-[148px] lg:h-[166px] xl:h-[180px] rounded-[20px] sm:rounded-[24px] bg-white border-2 p-2 sm:p-3.5 flex flex-col items-center justify-between gap-1 sm:gap-1.5 transition-all cursor-grab active:cursor-grabbing ${
                   sel ? "border-[#4F84BF] -translate-y-1.5 -rotate-2 shadow-lg ring-4 ring-[#CFE2F4]" : "border-[#CFE2F4] sl-card-clay"
-                } ${!settings.reducedMotion && !sel ? "sl-toy-idle" : ""}`}
+                } ${isDragging ? "opacity-25 scale-90" : ""} ${!settings.reducedMotion && !sel && !isDragging ? "sl-toy-idle" : ""}`}
               >
-                <div className="w-14 h-14 sm:w-[72px] sm:h-[72px] lg:w-20 lg:h-20 shrink-0">
+                <div className="w-14 h-14 sm:w-[72px] sm:h-[72px] lg:w-20 lg:h-20 shrink-0 pointer-events-none">
                   <FruitOrToy item={f} customArt={customArt} />
                 </div>
-                <span className="text-[0.84em] sm:text-[0.94em] lg:text-[1em] font-bold text-[#365980] text-center leading-tight">{f.name}</span>
+                <span className="text-[0.84em] sm:text-[0.94em] lg:text-[1em] font-bold text-[#365980] text-center leading-tight pointer-events-none">{f.name}</span>
               </button>
             );
           })
@@ -4521,17 +4632,19 @@ function Grade2FruitMarketGame({ level, settings, voice, sounds, onWin, customAr
           const inside = placed[crate.id] || [];
           const anim = crateAnim[crate.id];
           const burst = crateBurst[crate.id];
+          const isHovered = hoverCrate === crate.id;
           return (
             <button
               key={crate.id}
+              ref={registerCrate(crate.id)}
               type="button"
               onClick={() => assignToCrate(crate.id)}
               className={`relative rounded-[22px] sm:rounded-[24px] p-3 sm:p-5 border-[3px] min-h-[140px] sm:min-h-[210px] flex flex-col items-center justify-between gap-2.5 sm:gap-3 transition-all cursor-pointer overflow-visible sl-card-clay ${
-                selectedId && !settings.reducedMotion ? "sl-pulse" : ""
+                isHovered ? "scale-[1.03] shadow-xl border-dashed bg-[#F8FBFF]" : selectedId && !settings.reducedMotion ? "sl-pulse" : ""
               }`}
               style={{
-                backgroundColor: "#FFFFFF",
-                borderColor: selectedId ? crate.selectedBorder || crate.accent : crate.border,
+                backgroundColor: isHovered ? "#F2F7FC" : "#FFFFFF",
+                borderColor: isHovered || selectedId ? crate.selectedBorder || crate.accent : crate.border,
               }}
             >
               {burst && <MatchBurst key={burst} color={crate.accent} label="+1" reducedMotion={settings.reducedMotion} />}
@@ -4569,6 +4682,20 @@ function Grade2FruitMarketGame({ level, settings, voice, sounds, onWin, customAr
           );
         })}
       </div>
+
+      {/* Drag Ghost */}
+      {fruitDrag?.moved && (
+        <div
+          className="pointer-events-none fixed z-50 w-24 h-24 -translate-x-1/2 -translate-y-1/2 drop-shadow-2xl"
+          style={{
+            left: fruitDrag.x,
+            top: fruitDrag.y,
+            transform: `translate(-50%, -50%) scale(1.12) rotate(${fruitDrag.tilt}deg)`,
+          }}
+        >
+          <FruitOrToy item={fruitDrag.item} customArt={customArt} />
+        </div>
+      )}
     </div>
   );
 }
@@ -4591,6 +4718,19 @@ function Grade3NumberAdventureGame({ level, settings, voice, sounds, onWin, cust
     setMsg(getLevelPrompt(level, settings.language));
   }, [level, settings.language]);
 
+  const g3ActionRef = useRef(null);
+  const {
+    dragState: g3Drag,
+    hoverId: g3HoverBin,
+    registerTarget: registerG3Bin,
+    startDrag: startG3Drag,
+  } = usePointerDrag({
+    onPickup: () => sounds.pickup(),
+    onDrop: (_item, binId) => {
+      g3ActionRef.current?.(binId);
+    },
+  });
+
   if (level.kind === "odd-even") {
     const current = queue[0];
     const pairs = current ? Math.floor(current / 2) : 0;
@@ -4607,7 +4747,7 @@ function Grade3NumberAdventureGame({ level, settings, voice, sounds, onWin, cust
         setQueue((q) => q.slice(1));
         setHappy(true);
         setMsg(`Yes! ${current} is ${expected}!`);
-        if (queue.length === 1) setTimeout(() => onWin(level.winLine["en-IN"]), 700);
+        if (queue.length === 1) setTimeout(() => onWin(getLevelWinLine(level, settings.language)), 700);
       } else {
         sounds.gentleReturn();
         setHappy(false);
@@ -4616,16 +4756,26 @@ function Grade3NumberAdventureGame({ level, settings, voice, sounds, onWin, cust
         voice.speak("Look at the buddy pairs and try again.", undefined, "try-buddy");
       }
     };
+    g3ActionRef.current = sortNumber;
 
     return (
-      <div className="flex-1 min-h-0 flex flex-col justify-center gap-5 sm:gap-6">
+      <div className="md:flex-1 md:min-h-0 flex flex-col justify-center gap-4 sm:gap-6 select-none">
         <OwlCoachBar msg={msg} happy={happy} badge={`${G3_ODD_EVEN_NUMBERS.length - queue.length}/${G3_ODD_EVEN_NUMBERS.length}`} reducedMotion={settings.reducedMotion} customArt={customArt} />
         {current && (
-          <div className="rounded-[28px] bg-white border border-[#E2E8F0] p-6 sm:p-8 max-w-xl mx-auto w-full text-center sl-card-clay space-y-5">
-            <div className="w-24 h-24 sm:w-28 sm:h-28 mx-auto rounded-[24px] bg-[#F2F7FC] border-2 border-[#B3D2EF] flex items-center justify-center text-5xl font-black text-[#3E6EA6] sl-card-clay">
+          <div
+            role="button"
+            tabIndex={0}
+            style={{ touchAction: "none" }}
+            onPointerDown={(e) => startG3Drag(e, { kind: "number", value: current })}
+            aria-label={`Drag number ${current} to Odd or Even`}
+            className={`rounded-[28px] bg-white border-2 border-[#CFE2F4] hover:border-[#4F84BF] p-6 sm:p-8 max-w-xl mx-auto w-full text-center sl-card-clay space-y-5 cursor-grab active:cursor-grabbing transition-transform ${
+              g3Drag?.moved ? "opacity-40 scale-95" : ""
+            }`}
+          >
+            <div className="w-24 h-24 sm:w-28 sm:h-28 mx-auto rounded-[24px] bg-[#F2F7FC] border-2 border-[#B3D2EF] flex items-center justify-center text-5xl font-black text-[#3E6EA6] sl-card-clay pointer-events-none">
               {current}
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-3 min-h-[76px]">
+            <div className="flex flex-wrap items-center justify-center gap-3 min-h-[76px] pointer-events-none">
               {Array.from({ length: pairs }).map((_, i) => (
                 <div
                   key={i}
@@ -4654,20 +4804,24 @@ function Grade3NumberAdventureGame({ level, settings, voice, sounds, onWin, cust
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-4 sm:gap-6 max-w-3xl mx-auto w-full">
+        <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3 sm:gap-6 max-w-3xl mx-auto w-full">
           {[
-            { id: "odd", label: "Odd Numbers", border: "#EFC1A3", accent: "#C6632E" },
-            { id: "even", label: "Even Numbers", border: "#B3D2EF", accent: "#3E6EA6" },
+            { id: "odd", label: tFor(settings.language, "oddNumbers"), border: "#EFC1A3", accent: "#C6632E" },
+            { id: "even", label: tFor(settings.language, "evenNumbers"), border: "#B3D2EF", accent: "#3E6EA6" },
           ].map((bin) => {
             const anim = binAnim[bin.id];
             const burst = binBurst[bin.id];
+            const isHovered = g3HoverBin === bin.id;
             return (
               <button
                 key={bin.id}
+                ref={registerG3Bin(bin.id)}
                 type="button"
                 onClick={() => sortNumber(bin.id)}
-                className="relative rounded-[26px] p-6 sm:p-8 min-h-[140px] sm:min-h-[168px] border-[3px] bg-white flex flex-col items-center justify-center gap-2 transition-colors cursor-pointer overflow-visible sl-card-clay"
-                style={{ borderColor: bin.border }}
+                className={`relative rounded-[26px] p-6 sm:p-8 min-h-[140px] sm:min-h-[168px] border-[3px] flex flex-col items-center justify-center gap-2 transition-all cursor-pointer overflow-visible sl-card-clay ${
+                  isHovered ? "scale-[1.03] shadow-xl border-dashed bg-[#F2F7FC]" : "bg-white"
+                }`}
+                style={{ borderColor: isHovered ? bin.accent : bin.border }}
               >
                 {burst && <MatchBurst key={burst} color={bin.accent} label="+1" reducedMotion={settings.reducedMotion} />}
                 <div
@@ -4682,13 +4836,26 @@ function Grade3NumberAdventureGame({ level, settings, voice, sounds, onWin, cust
                 >
                   <span className="font-black text-[1.08em]" style={{ color: bin.accent }}>{bin.label}</span>
                   <span className="px-3 py-0.5 rounded-full bg-[#4F84BF] text-white text-[0.78em] font-bold sl-chip-blue">
-                    {sortedCounts[bin.id]} sorted
+                    {sortedCounts[bin.id]} {tFor(settings.language, "sorted")}
                   </span>
                 </div>
               </button>
             );
           })}
         </div>
+
+        {g3Drag?.moved && g3Drag.item?.kind === "number" && (
+          <div
+            className="pointer-events-none fixed z-50 w-24 h-24 rounded-[24px] bg-[#F2F7FC] border-2 border-[#4F84BF] flex items-center justify-center text-5xl font-black text-[#3E6EA6] shadow-2xl"
+            style={{
+              left: g3Drag.x,
+              top: g3Drag.y,
+              transform: `translate(-50%, -50%) scale(1.08) rotate(${g3Drag.tilt}deg)`,
+            }}
+          >
+            {g3Drag.item.value}
+          </div>
+        )}
       </div>
     );
   }
@@ -4707,7 +4874,7 @@ function Grade3NumberAdventureGame({ level, settings, voice, sounds, onWin, cust
         if (shapeIdx + 1 < G3_SHAPES.length) {
           setTimeout(() => setShapeIdx((s) => s + 1), 500);
         } else {
-          setTimeout(() => onWin(level.winLine["en-IN"]), 700);
+          setTimeout(() => onWin(getLevelWinLine(level, settings.language)), 700);
         }
       } else {
         sounds.gentleReturn();
@@ -4716,37 +4883,51 @@ function Grade3NumberAdventureGame({ level, settings, voice, sounds, onWin, cust
         setMsg(`Count the numbered dots on the ${active.label}!`);
       }
     };
+    g3ActionRef.current = placeShape;
 
     return (
-      <div className="flex-1 min-h-0 flex flex-col justify-center gap-5 sm:gap-6">
+      <div className="md:flex-1 md:min-h-0 flex flex-col justify-center gap-4 sm:gap-6 select-none">
         <OwlCoachBar msg={msg} happy={happy} badge={`${Object.keys(shapeDone).length}/${G3_SHAPES.length}`} reducedMotion={settings.reducedMotion} customArt={customArt} />
         {active && (
-          <div className="max-w-md w-full mx-auto rounded-[28px] bg-white border border-[#E2E8F0] p-6 text-center sl-card-clay space-y-2">
-            <div key={active.id} className={`w-40 h-40 sm:w-48 sm:h-48 mx-auto ${!settings.reducedMotion ? "sl-float" : ""}`}>
+          <div
+            role="button"
+            tabIndex={0}
+            style={{ touchAction: "none" }}
+            onPointerDown={(e) => startG3Drag(e, { kind: "shape", shape: active })}
+            aria-label={`Drag ${active.label} to its side-count group`}
+            className={`max-w-md w-full mx-auto rounded-[28px] bg-white border-2 border-[#CFE2F4] hover:border-[#4F84BF] p-6 text-center sl-card-clay space-y-2 cursor-grab active:cursor-grabbing transition-transform ${
+              g3Drag?.moved ? "opacity-40 scale-95" : ""
+            }`}
+          >
+            <div key={active.id} className={`w-40 h-40 sm:w-48 sm:h-48 mx-auto pointer-events-none ${!settings.reducedMotion && !g3Drag?.moved ? "sl-float" : ""}`}>
               <ClayPolygon shape={active.shape} color={active.color} showSides showCorners className="w-full h-full" />
             </div>
-            <p className="font-extrabold text-[1.28em] text-[#1E293B]">{active.label}</p>
-            <p className="text-[0.94em] font-bold text-[#4F84BF]">
-              {active.sides} Sides • {active.sides} Corners
+            <p className="font-extrabold text-[1.28em] text-[#1E293B] pointer-events-none">{active.label}</p>
+            <p className="text-[0.94em] font-bold text-[#4F84BF] pointer-events-none">
+              {active.sides} {tFor(settings.language, "sidesLabel")} • {active.sides} {tFor(settings.language, "cornersLabel")}
             </p>
           </div>
         )}
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 max-w-4xl mx-auto w-full">
+        <div className="grid grid-cols-1 min-[380px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 max-w-4xl mx-auto w-full">
           {[
-            { id: "0", label: "0 Sides (Curved)", border: "#B3D2EF", accent: "#3E6EA6" },
-            { id: "3", label: "3 Sides", border: "#B3D2EF", accent: "#3E6EA6" },
-            { id: "4", label: "4 Sides", border: "#B3D2EF", accent: "#3E6EA6" },
-            { id: "5+", label: "5 or 6 Sides", border: "#B3D2EF", accent: "#3E6EA6" },
+            { id: "0", label: tFor(settings.language, "sides0"), border: "#B3D2EF", accent: "#3E6EA6" },
+            { id: "3", label: tFor(settings.language, "sides3"), border: "#B3D2EF", accent: "#3E6EA6" },
+            { id: "4", label: tFor(settings.language, "sides4"), border: "#B3D2EF", accent: "#3E6EA6" },
+            { id: "5+", label: tFor(settings.language, "sides5p"), border: "#B3D2EF", accent: "#3E6EA6" },
           ].map((bin) => {
             const anim = binAnim[bin.id];
             const burst = binBurst[bin.id];
+            const isHovered = g3HoverBin === bin.id;
             return (
               <button
                 key={bin.id}
+                ref={registerG3Bin(bin.id)}
                 type="button"
                 onClick={() => placeShape(bin.id)}
-                className="relative rounded-[22px] p-4 bg-white border-2 border-[#CFE2F4] hover:border-[#4F84BF] font-extrabold transition cursor-pointer flex flex-col items-center gap-2 overflow-visible sl-btn-clay text-[#3E6EA6]"
+                className={`relative rounded-[22px] p-4 border-2 font-extrabold transition-all cursor-pointer flex flex-col items-center gap-2 overflow-visible sl-btn-clay text-[#3E6EA6] ${
+                  isHovered ? "scale-[1.04] bg-[#F2F7FC] border-[#4F84BF] border-dashed shadow-xl" : "bg-white border-[#CFE2F4] hover:border-[#4F84BF]"
+                }`}
               >
                 {burst && <MatchBurst key={burst} color={bin.accent} label="+1" reducedMotion={settings.reducedMotion} />}
                 <div
@@ -4761,13 +4942,32 @@ function Grade3NumberAdventureGame({ level, settings, voice, sounds, onWin, cust
                 >
                   <span>{bin.label}</span>
                   <span className="px-2.5 py-0.5 rounded-full bg-[#4F84BF] text-white text-[0.76em] sl-chip-blue">
-                    {Object.values(shapeDone).filter((v) => v === bin.id).length} sorted
+                    {Object.values(shapeDone).filter((v) => v === bin.id).length} {tFor(settings.language, "sorted")}
                   </span>
                 </div>
               </button>
             );
           })}
         </div>
+
+        {g3Drag?.moved && g3Drag.item?.kind === "shape" && (
+          <div
+            className="pointer-events-none fixed z-50 w-28 h-28 drop-shadow-2xl"
+            style={{
+              left: g3Drag.x,
+              top: g3Drag.y,
+              transform: `translate(-50%, -50%) scale(1.08) rotate(${g3Drag.tilt}deg)`,
+            }}
+          >
+            <ClayPolygon
+              shape={g3Drag.item.shape.shape}
+              color={g3Drag.item.shape.color}
+              showSides
+              showCorners
+              className="w-full h-full"
+            />
+          </div>
+        )}
       </div>
     );
   }
@@ -4775,9 +4975,9 @@ function Grade3NumberAdventureGame({ level, settings, voice, sounds, onWin, cust
   /* Tally Workshop Mode */
   const round = G3_TALLY_ROUNDS[tallyIdx];
   return (
-    <div className="flex-1 min-h-0 flex flex-col justify-center gap-4">
+    <div className="md:flex-1 md:min-h-0 flex flex-col justify-center gap-3.5 sm:gap-4">
       <OwlCoachBar msg={msg} happy={happy} badge={`Batch ${tallyIdx + 1}/${G3_TALLY_ROUNDS.length}`} reducedMotion={settings.reducedMotion} customArt={customArt} />
-      <div className="flex-1 max-h-[460px] grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+      <div className="md:flex-1 lg:max-h-[460px] grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 items-stretch">
         {/* Fruit Batch to Count */}
         <div className="rounded-[26px] bg-white border border-[#E2E8F0] p-5 flex flex-col items-center justify-center gap-4 sl-card-clay">
           <p className="font-extrabold text-[1.12em] text-[#1E293B]">{round.label}</p>
@@ -4967,49 +5167,51 @@ function Grade4FruitSurveyGame({ level, settings, sounds, onWin, customArt }) {
     return (
       <div className="flex-1 min-h-0 flex flex-col justify-between gap-3.5">
         <OwlCoachBar msg={msg} happy={happy} badge="1 fruit = 1 child" reducedMotion={settings.reducedMotion} customArt={customArt} />
-        <div className="flex-1 rounded-[24px] bg-white border border-[#E2E8F0] p-3.5 sm:p-5 flex flex-col justify-between gap-2.5 overflow-x-auto sl-card-clay">
+        <div className="md:flex-1 rounded-[22px] sm:rounded-[24px] bg-white border border-[#E2E8F0] p-2.5 sm:p-5 flex flex-col justify-between gap-2.5 sl-card-clay">
           {FRUIT_SURVEY_DATA.map((f) => (
-            <div key={f.id} className="relative flex-1 flex items-center gap-3 p-2.5 sm:p-3 rounded-2xl bg-white border border-[#E2E8F0] sl-card-clay overflow-visible">
+            <div key={f.id} className="relative md:flex-1 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 p-2.5 sm:p-3 rounded-2xl bg-white border border-[#E2E8F0] sl-card-clay overflow-visible">
               {rowBurst[f.id] && (
                 <MatchBurst key={rowBurst[f.id]} color="#4F84BF" label="+1" reducedMotion={settings.reducedMotion} />
               )}
-              <div className="w-24 shrink-0">
-                <p className="font-extrabold text-[0.94em] text-[#1E293B]">{f.name}</p>
-                <p className="text-[0.74em] font-bold text-[#4F84BF]">Target: {f.count}</p>
+              <div className="flex items-center justify-between gap-2 sm:contents">
+                <div className="sm:w-24 shrink-0">
+                  <p className="font-extrabold text-[0.94em] text-[#1E293B]">{f.name}</p>
+                  <p className="text-[0.74em] font-bold text-[#4F84BF]">Target: {f.count}</p>
+                </div>
+
+                <div className="shrink-0 flex items-center gap-1.5 sm:order-3">
+                  <button
+                    type="button"
+                    onClick={() => setPictoCounts((p) => ({ ...p, [f.id]: Math.max(0, p[f.id] - 1) }))}
+                    className="w-8 h-8 rounded-xl bg-[#F2F7FC] border border-[#CFE2F4] text-[#3E6EA6] flex items-center justify-center cursor-pointer sl-btn-clay"
+                  >
+                    <Minus className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sounds.snap();
+                      setPictoCounts((p) => ({ ...p, [f.id]: Math.min(7, p[f.id] + 1) }));
+                      setRowBurst((p) => ({ ...p, [f.id]: Date.now() }));
+                    }}
+                    className="w-8 h-8 rounded-xl bg-[#4F84BF] hover:bg-[#4273AB] text-white flex items-center justify-center font-bold cursor-pointer sl-btn-clay"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
-              <div className="flex-1 flex flex-wrap items-center gap-1.5 min-h-[44px]">
+              <div className="w-full sm:flex-1 sm:order-2 flex flex-wrap items-center gap-1.5 min-h-[40px] sm:min-h-[44px] bg-[#F8FBFF] sm:bg-transparent rounded-xl p-1.5 sm:p-0">
                 {Array.from({ length: pictoCounts[f.id] }).map((_, idx) => (
                   <div
                     key={idx}
-                    className={`w-10 h-10 bg-white rounded-xl p-1 sl-card-clay border border-[#E2E8F0] ${
+                    className={`w-9 h-9 sm:w-10 sm:h-10 bg-white rounded-xl p-1 sl-card-clay border border-[#E2E8F0] ${
                       idx === pictoCounts[f.id] - 1 && !settings.reducedMotion ? "sl-item-drop" : ""
                     }`}
                   >
                     <SmartAsset name={f.asset} alt={f.name} className="w-full h-full object-contain" customArt={customArt} />
                   </div>
                 ))}
-              </div>
-
-              <div className="shrink-0 flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setPictoCounts((p) => ({ ...p, [f.id]: Math.max(0, p[f.id] - 1) }))}
-                  className="w-8 h-8 rounded-xl bg-[#F2F7FC] border border-[#CFE2F4] text-[#3E6EA6] flex items-center justify-center cursor-pointer sl-btn-clay"
-                >
-                  <Minus className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    sounds.snap();
-                    setPictoCounts((p) => ({ ...p, [f.id]: Math.min(7, p[f.id] + 1) }));
-                    setRowBurst((p) => ({ ...p, [f.id]: Date.now() }));
-                  }}
-                  className="w-8 h-8 rounded-xl bg-[#4F84BF] hover:bg-[#4273AB] text-white flex items-center justify-center font-bold cursor-pointer sl-btn-clay"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
               </div>
             </div>
           ))}
@@ -5040,18 +5242,18 @@ function Grade4FruitSurveyGame({ level, settings, sounds, onWin, customArt }) {
   return (
     <div className="flex-1 min-h-0 flex flex-col justify-center gap-4 max-w-4xl mx-auto w-full">
       <OwlCoachBar msg={msg} happy={happy} badge={`Q${qIdx + 1}/${G4_QUIZ_QUESTIONS.length}`} reducedMotion={settings.reducedMotion} customArt={customArt} />
-      <div className="rounded-[24px] bg-white border border-[#E2E8F0] p-4 sm:p-5 space-y-3 sl-card-clay">
+      <div className="rounded-[22px] sm:rounded-[24px] bg-white border border-[#E2E8F0] p-3.5 sm:p-5 space-y-2.5 sm:space-y-3 sl-card-clay">
         {FRUIT_SURVEY_DATA.map((f) => (
-          <div key={f.id} className="flex items-center gap-3">
-            <span className="w-20 font-bold text-[#1E293B]">{f.name}</span>
-            <div className="flex gap-1.5">
+          <div key={f.id} className="flex items-center gap-2 sm:gap-3">
+            <span className="w-16 sm:w-20 shrink-0 font-bold text-[0.86em] sm:text-[1em] text-[#1E293B] truncate">{f.name}</span>
+            <div className="flex flex-wrap gap-1 sm:gap-1.5 min-w-0 flex-1">
               {Array.from({ length: f.count }).map((_, i) => (
-                <div key={i} className="w-8 h-8">
+                <div key={i} className="w-6 h-6 sm:w-8 sm:h-8 shrink-0">
                   <SmartAsset name={f.asset} alt={f.name} className="w-full h-full object-contain" customArt={customArt} />
                 </div>
               ))}
             </div>
-            <span className="ml-auto px-2.5 py-0.5 rounded-full bg-[#4F84BF] text-white font-extrabold text-[0.82em] sl-chip-blue">{f.count}</span>
+            <span className="shrink-0 px-2 sm:px-2.5 py-0.5 rounded-full bg-[#4F84BF] text-white font-extrabold text-[0.78em] sm:text-[0.82em] sl-chip-blue">{f.count}</span>
           </div>
         ))}
       </div>
@@ -5120,28 +5322,45 @@ function Grade5GraphBuilderGame({ level, settings, sounds, onWin, customArt }) {
     setMsg(getLevelPrompt(level, settings.language));
   }, [level, settings.language]);
 
+  const g5AxisDropRef = useRef(null);
+  const {
+    dragState: axisDrag,
+    hoverId: hoverAxis,
+    registerTarget: registerAxis,
+    startDrag: startAxisDrag,
+    justDraggedRef: axisJustDraggedRef,
+  } = usePointerDrag({
+    onPickup: (tag) => {
+      sounds.pickup();
+      setSelectedTag(tag.id);
+    },
+    onDrop: (tag, axis) => {
+      g5AxisDropRef.current?.(axis, tag.id);
+    },
+  });
+
   if (level.kind === "bars") {
     return (
       <div className="flex-1 min-h-0 flex flex-col justify-between gap-3.5 sm:gap-4">
         <OwlCoachBar msg={msg} happy={happy} badge="A:4 B:3 M:5 O:2" reducedMotion={settings.reducedMotion} customArt={customArt} />
-        <div className="flex-1 rounded-[24px] bg-white border border-[#E2E8F0] p-4 sm:p-5 flex flex-col justify-center overflow-x-auto sl-card-clay">
-          <div className="min-w-[340px] space-y-2.5">
-            {/* Row 1: Y-Axis Numbers + Exact 6-Row Plot Grid (276px = 6 × 46px) */}
-            <div className="grid grid-cols-[40px_1fr] items-stretch">
+        <div className="md:flex-1 rounded-[22px] sm:rounded-[24px] bg-white border border-[#E2E8F0] p-2.5 sm:p-5 flex flex-col justify-center sl-card-clay">
+          <div className="w-full space-y-2 sm:space-y-2.5">
+            {/* Row 1: Y-Axis Numbers + Exact 6-Row Plot Grid (216px = 6×36px mobile, 276px = 6×46px sm+) */}
+            <div className="grid grid-cols-[26px_1fr] sm:grid-cols-[40px_1fr] items-stretch">
               {/* Y-Axis Scale (aligned row-by-row with blocks) */}
-              <div className="relative h-[276px] grid grid-rows-6 border-r-2 border-[#94BBE4] pr-2 text-[0.88em] font-black text-[#365980]">
+              <div className="relative h-[216px] sm:h-[276px] grid grid-rows-6 border-r-2 border-[#94BBE4] pr-1.5 sm:pr-2 text-[0.76em] sm:text-[0.88em] font-black text-[#365980]">
                 {[6, 5, 4, 3, 2, 1].map((n) => (
                   <span key={n} className="flex items-center justify-end leading-none">
                     {n}
                   </span>
                 ))}
-                <span className="absolute -bottom-2 right-2 text-[0.76em] font-bold text-[#64748B] bg-white px-0.5 leading-none">
+                <span className="absolute -bottom-2 right-1.5 sm:right-2 text-[0.7em] sm:text-[0.76em] font-bold text-[#64748B] bg-white px-0.5 leading-none">
                   0
                 </span>
               </div>
 
               {/* Plot Area with Dashed Gridlines + X-Axis Baseline */}
-              <div className="relative h-[276px] border-b-2 border-[#94BBE4]">
+              <div className="relative h-[216px] sm:h-[276px] border-b-2 border-[#94BBE4]">
                 {/* Horizontal guide lines aligned to every integer row */}
                 <div className="pointer-events-none absolute inset-0 grid grid-rows-6">
                   {[6, 5, 4, 3, 2, 1].map((n) => (
@@ -5150,14 +5369,14 @@ function Grade5GraphBuilderGame({ level, settings, sounds, onWin, customArt }) {
                 </div>
 
                 {/* 4 Bar Columns */}
-                <div className="relative z-10 h-full grid grid-cols-4 gap-3 sm:gap-5 px-2 sm:px-3">
+                <div className="relative z-10 h-full grid grid-cols-4 gap-1.5 sm:gap-5 px-1 sm:px-3">
                   {FRUIT_SURVEY_DATA.map((f) => (
                     <div key={f.id} className="relative h-full flex flex-col-reverse justify-start overflow-visible">
                       {barBurst[f.id] && (
                         <MatchBurst key={barBurst[f.id]} color={f.color} label={`${f.count}!`} reducedMotion={settings.reducedMotion} />
                       )}
                       {Array.from({ length: heights[f.id] }).map((_, b) => (
-                        <div key={b} className="h-[46px] w-full py-[3px] flex items-stretch shrink-0">
+                        <div key={b} className="h-[36px] sm:h-[46px] w-full py-[2px] sm:py-[3px] flex items-stretch shrink-0">
                           <Toy3DBlockBar
                             color={f.color}
                             className={`h-full w-full ${!settings.reducedMotion ? "sl-bar-grow" : ""}`}
@@ -5171,19 +5390,19 @@ function Grade5GraphBuilderGame({ level, settings, sounds, onWin, customArt }) {
             </div>
 
             {/* Row 2: Controls & Fruit Labels (locked to exact same 2-column axis grid) */}
-            <div className="grid grid-cols-[40px_1fr] items-start pt-0.5">
+            <div className="grid grid-cols-[26px_1fr] sm:grid-cols-[40px_1fr] items-start pt-0.5">
               <div aria-hidden="true" />
-              <div className="grid grid-cols-4 gap-3 sm:gap-5 px-2 sm:px-3">
+              <div className="grid grid-cols-4 gap-1.5 sm:gap-5 px-1 sm:px-3">
                 {FRUIT_SURVEY_DATA.map((f) => (
-                  <div key={f.id} className="flex flex-col items-center gap-1.5">
-                    <div className="flex items-center justify-center gap-1.5">
+                  <div key={f.id} className="flex flex-col items-center gap-1 sm:gap-1.5 min-w-0">
+                    <div className="flex items-center justify-center gap-1 sm:gap-1.5">
                       <button
                         type="button"
                         onClick={() => setHeights((p) => ({ ...p, [f.id]: Math.max(0, p[f.id] - 1) }))}
                         aria-label={`Remove ${f.name} block`}
-                        className="w-7 h-7 rounded-lg bg-[#F2F7FC] hover:bg-[#E2EEF9] border border-[#CFE2F4] text-[#3E6EA6] flex items-center justify-center cursor-pointer sl-btn-clay"
+                        className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#F2F7FC] hover:bg-[#E2EEF9] border border-[#CFE2F4] text-[#3E6EA6] flex items-center justify-center cursor-pointer sl-btn-clay"
                       >
-                        <Minus className="w-3.5 h-3.5" />
+                        <Minus className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                       </button>
                       <button
                         type="button"
@@ -5197,16 +5416,16 @@ function Grade5GraphBuilderGame({ level, settings, sounds, onWin, customArt }) {
                           }
                         }}
                         aria-label={`Add ${f.name} block`}
-                        className="w-7 h-7 rounded-lg bg-[#4F84BF] hover:bg-[#4273AB] text-white flex items-center justify-center cursor-pointer sl-btn-clay"
+                        className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#4F84BF] hover:bg-[#4273AB] text-white flex items-center justify-center cursor-pointer sl-btn-clay"
                       >
-                        <Plus className="w-3.5 h-3.5" />
+                        <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                       </button>
                     </div>
-                    <div className="flex flex-col items-center text-center">
-                      <div className="w-8 h-8">
+                    <div className="flex flex-col items-center text-center min-w-0">
+                      <div className="w-7 h-7 sm:w-8 sm:h-8">
                         <SmartAsset name={f.asset} alt={f.name} className="w-full h-full object-contain" customArt={customArt} />
                       </div>
-                      <span className="text-[0.78em] font-extrabold text-[#1E293B] leading-tight whitespace-nowrap">
+                      <span className="text-[0.64em] sm:text-[0.78em] font-extrabold text-[#1E293B] leading-tight text-center break-words">
                         {f.name} ({heights[f.id]})
                       </span>
                     </div>
@@ -5239,25 +5458,25 @@ function Grade5GraphBuilderGame({ level, settings, sounds, onWin, customArt }) {
 
   if (level.kind === "axes") {
     const tags = [
-      { id: "y", label: "Number of Children" },
-      { id: "x", label: "Favourite Fruits" },
+      { id: "y", label: tFor(settings.language, "numChildren") },
+      { id: "x", label: tFor(settings.language, "favFruits") },
     ];
 
-    const placeTag = (axis) => {
-      if (!selectedTag) {
-        setMsg("Tap a label pill first, then tap an axis box.");
+    const placeTag = (axis, explicitTagId = selectedTag) => {
+      if (!explicitTagId) {
+        setMsg("Drag or tap a label pill, then drop it on an axis box.");
         return;
       }
-      if (selectedTag === axis) {
+      if (explicitTagId === axis) {
         sounds.snap();
-        const labelText = tags.find((t) => t.id === selectedTag).label;
+        const labelText = tags.find((t) => t.id === explicitTagId).label;
         const next = { ...axisLabels, [axis]: labelText };
         setAxisLabels(next);
         setAxisAnim((p) => ({ ...p, [axis]: { type: "catch", nonce: Date.now() } }));
         setAxisBurst((p) => ({ ...p, [axis]: Date.now() }));
         setSelectedTag(null);
         setHappy(true);
-        if (next.y && next.x) setTimeout(() => onWin(level.winLine["en-IN"]), 700);
+        if (next.y && next.x) setTimeout(() => onWin(getLevelWinLine(level, settings.language)), 700);
       } else {
         sounds.gentleReturn();
         setHappy(false);
@@ -5265,32 +5484,56 @@ function Grade5GraphBuilderGame({ level, settings, sounds, onWin, customArt }) {
         setMsg("Think: Which axis shows numbers and which shows fruit names?");
       }
     };
+    g5AxisDropRef.current = placeTag;
 
     return (
-      <div className="flex-1 min-h-0 flex flex-col justify-center gap-5 max-w-4xl mx-auto w-full">
-        <OwlCoachBar msg={msg} happy={happy} badge="Label Y & X" reducedMotion={settings.reducedMotion} customArt={customArt} />
+      <div className="flex-1 min-h-0 flex flex-col justify-center gap-5 max-w-4xl mx-auto w-full select-none">
+        <OwlCoachBar msg={msg} happy={happy} badge={tFor(settings.language, "labelYX")} reducedMotion={settings.reducedMotion} customArt={customArt} />
         <div className="flex flex-wrap justify-center gap-3">
-          {tags.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setSelectedTag(t.id)}
-              className={`px-5 py-3 rounded-2xl border-2 font-extrabold cursor-pointer sl-btn-clay ${
-                selectedTag === t.id ? "bg-[#4F84BF] border-[#3E6EA6] text-white" : "bg-[#F2F7FC] border-[#CFE2F4] text-[#3E6EA6]"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+          {tags.map((t) => {
+            const placed = Boolean(axisLabels[t.id]);
+            const isDragging = axisDrag?.moved && axisDrag.item.id === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                disabled={placed}
+                style={{ touchAction: "none" }}
+                onPointerDown={(e) => {
+                  if (!placed) startAxisDrag(e, t);
+                }}
+                onClick={() => {
+                  if (placed || axisJustDraggedRef.current) return;
+                  setSelectedTag(t.id);
+                }}
+                className={`px-5 py-3 rounded-2xl border-2 font-extrabold transition-all sl-btn-clay ${
+                  placed
+                    ? "bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D] opacity-70 cursor-default"
+                    : selectedTag === t.id
+                    ? "bg-[#4F84BF] border-[#3E6EA6] text-white cursor-grab active:cursor-grabbing"
+                    : "bg-[#F2F7FC] border-[#CFE2F4] text-[#3E6EA6] cursor-grab active:cursor-grabbing"
+                } ${isDragging ? "opacity-30 scale-95" : ""}`}
+              >
+                {placed ? `✓ ${t.label}` : t.label}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="rounded-[26px] bg-white border border-[#E2E8F0] p-4 sm:p-5 sl-card-clay">
-          <div className="grid grid-cols-[78px_1fr] sm:grid-cols-[104px_1fr] gap-3 sm:gap-4 items-stretch">
+        <div className="rounded-[22px] sm:rounded-[26px] bg-white border border-[#E2E8F0] p-3 sm:p-5 sl-card-clay">
+          <div className="grid grid-cols-[72px_1fr] sm:grid-cols-[118px_1fr] gap-2.5 sm:gap-4 items-stretch">
             <button
               key={`y-${axisAnim.y?.nonce || 0}`}
+              ref={registerAxis("y")}
               type="button"
               onClick={() => placeTag("y")}
-              className={`relative h-[192px] rounded-2xl border-2 border-dashed border-[#6C9FD4] bg-white flex items-center justify-center p-2 text-center text-[0.76em] sm:text-[0.8em] font-extrabold text-[#3E6EA6] cursor-pointer overflow-visible sl-card-clay ${
+              className={`relative h-[168px] sm:h-[192px] rounded-2xl border-2 border-dashed flex items-center justify-center p-1.5 sm:p-2 text-center text-[0.7em] sm:text-[0.82em] font-extrabold text-[#3E6EA6] cursor-pointer overflow-visible sl-card-clay transition-all break-words ${
+                hoverAxis === "y"
+                  ? "bg-[#EBF4FC] border-[#4F84BF] scale-[1.03] shadow-xl"
+                  : axisLabels.y
+                  ? "bg-[#F0FDF4] border-[#86EFAC] border-solid text-[#15803D]"
+                  : "bg-white border-[#6C9FD4]"
+              } ${
                 !settings.reducedMotion && axisAnim.y
                   ? axisAnim.y.type === "catch"
                     ? "sl-basket-catch"
@@ -5299,9 +5542,9 @@ function Grade5GraphBuilderGame({ level, settings, sounds, onWin, customArt }) {
               }`}
             >
               {axisBurst.y && <MatchBurst key={axisBurst.y} color="#4F84BF" label="Y-Axis!" reducedMotion={settings.reducedMotion} />}
-              {axisLabels.y || "Tap: Y-Axis Label"}
+              {axisLabels.y || tFor(settings.language, "yAxisPrompt")}
             </button>
-            <div className="grid grid-cols-4 gap-2 sm:gap-3 items-end h-[192px] border-l-2 border-b-2 border-[#94BBE4] pl-2.5 sm:pl-3 pb-1">
+            <div className="grid grid-cols-4 gap-1.5 sm:gap-3 items-end h-[168px] sm:h-[192px] border-l-2 border-b-2 border-[#94BBE4] pl-2 sm:pl-3 pb-1">
               {FRUIT_SURVEY_DATA.map((f) => (
                 <Toy3DBlockBar key={f.id} color={f.color} style={{ height: `${(f.count / 6) * 100}%` }} />
               ))}
@@ -5309,9 +5552,16 @@ function Grade5GraphBuilderGame({ level, settings, sounds, onWin, customArt }) {
             <div aria-hidden="true" />
             <button
               key={`x-${axisAnim.x?.nonce || 0}`}
+              ref={registerAxis("x")}
               type="button"
               onClick={() => placeTag("x")}
-              className={`relative w-full py-3 rounded-2xl border-2 border-dashed border-[#6C9FD4] bg-white text-[0.82em] sm:text-[0.86em] font-extrabold text-[#3E6EA6] cursor-pointer overflow-visible sl-card-clay ${
+              className={`relative w-full py-3 rounded-2xl border-2 border-dashed text-[0.82em] sm:text-[0.86em] font-extrabold text-[#3E6EA6] cursor-pointer overflow-visible sl-card-clay transition-all ${
+                hoverAxis === "x"
+                  ? "bg-[#EBF4FC] border-[#4F84BF] scale-[1.02] shadow-xl"
+                  : axisLabels.x
+                  ? "bg-[#F0FDF4] border-[#86EFAC] border-solid text-[#15803D]"
+                  : "bg-white border-[#6C9FD4]"
+              } ${
                 !settings.reducedMotion && axisAnim.x
                   ? axisAnim.x.type === "catch"
                     ? "sl-basket-catch"
@@ -5320,10 +5570,23 @@ function Grade5GraphBuilderGame({ level, settings, sounds, onWin, customArt }) {
               }`}
             >
               {axisBurst.x && <MatchBurst key={axisBurst.x} color="#4F84BF" label="X-Axis!" reducedMotion={settings.reducedMotion} />}
-              {axisLabels.x || "Tap: X-Axis Label"}
+              {axisLabels.x || tFor(settings.language, "xAxisPrompt")}
             </button>
           </div>
         </div>
+
+        {axisDrag?.moved && (
+          <div
+            className="pointer-events-none fixed z-50 px-5 py-3 rounded-2xl bg-[#4F84BF] border-2 border-[#3E6EA6] text-white font-extrabold shadow-2xl whitespace-nowrap"
+            style={{
+              left: axisDrag.x,
+              top: axisDrag.y,
+              transform: `translate(-50%, -50%) scale(1.06) rotate(${axisDrag.tilt * 0.5}deg)`,
+            }}
+          >
+            {axisDrag.item.label}
+          </div>
+        )}
       </div>
     );
   }
@@ -5335,19 +5598,19 @@ function Grade5GraphBuilderGame({ level, settings, sounds, onWin, customArt }) {
     <div className="flex-1 min-h-0 flex flex-col justify-center gap-4 max-w-4xl mx-auto w-full">
       <OwlCoachBar msg={msg} happy={happy} badge={`Q${qIdx + 1}/${G5_QUIZ_QUESTIONS.length}`} reducedMotion={settings.reducedMotion} customArt={customArt} />
       <div className="rounded-[24px] bg-white border border-[#E2E8F0] p-4 sm:p-5 sl-card-clay space-y-2">
-        <div className="grid grid-cols-[28px_1fr] items-stretch">
-          <div className="h-[192px] grid pr-2 border-r-2 border-[#94BBE4] text-[0.76em] font-black text-[#365980]" style={{ gridTemplateRows: `repeat(${flowerMax}, minmax(0, 1fr))` }}>
+        <div className="grid grid-cols-[24px_1fr] sm:grid-cols-[28px_1fr] items-stretch">
+          <div className="h-[168px] sm:h-[192px] grid pr-1.5 sm:pr-2 border-r-2 border-[#94BBE4] text-[0.72em] sm:text-[0.76em] font-black text-[#365980]" style={{ gridTemplateRows: `repeat(${flowerMax}, minmax(0, 1fr))` }}>
             {Array.from({ length: flowerMax }, (_, i) => flowerMax - i).map((n) => (
               <span key={n} className="flex items-center justify-end leading-none">{n}</span>
             ))}
           </div>
-          <div className="relative h-[192px] border-b-2 border-[#94BBE4]">
+          <div className="relative h-[168px] sm:h-[192px] border-b-2 border-[#94BBE4]">
             <div className="pointer-events-none absolute inset-0 grid" style={{ gridTemplateRows: `repeat(${flowerMax}, minmax(0, 1fr))` }}>
               {Array.from({ length: flowerMax }, (_, i) => (
                 <div key={i} className="border-t border-dashed border-[#DCE8F2]" />
               ))}
             </div>
-            <div className="relative z-10 h-full grid grid-cols-4 gap-3 sm:gap-4 px-2 sm:px-3 items-end">
+            <div className="relative z-10 h-full grid grid-cols-4 gap-1.5 sm:gap-4 px-1.5 sm:px-3 items-end">
               {FLOWER_DATASET.map((fl) => (
                 <div key={fl.id} className="h-full flex flex-col justify-end items-center gap-1">
                   <span className="font-extrabold text-[0.8em] leading-none" style={{ color: fl.color }}>{fl.count}</span>
@@ -5361,9 +5624,9 @@ function Grade5GraphBuilderGame({ level, settings, sounds, onWin, customArt }) {
             </div>
           </div>
         </div>
-        <div className="grid grid-cols-[28px_1fr]">
+        <div className="grid grid-cols-[24px_1fr] sm:grid-cols-[28px_1fr]">
           <div aria-hidden="true" />
-          <div className="grid grid-cols-4 gap-3 sm:gap-4 px-2 sm:px-3 text-center text-[0.8em] font-bold text-[#1E293B]">
+          <div className="grid grid-cols-4 gap-1.5 sm:gap-4 px-1.5 sm:px-3 text-center text-[0.72em] sm:text-[0.8em] font-bold text-[#1E293B]">
             {FLOWER_DATASET.map((fl) => (
               <span key={fl.id} className="truncate">{fl.name}</span>
             ))}
@@ -5546,29 +5809,31 @@ function GameEngine({
   return (
     <div className="h-full flex flex-col bg-white text-[#1E293B] overflow-hidden">
       {/* Static Game Header with Top-Right Listen Replay Button */}
-      <header className="shrink-0 z-30 bg-white border-b border-[#E2E8F0] shadow-[0_4px_16px_-6px_rgba(15,23,42,0.08)] px-3.5 py-1.5 flex items-center justify-between gap-2.5">
+      <header className="shrink-0 z-30 bg-white border-b border-[#E2E8F0] shadow-[0_4px_16px_-6px_rgba(15,23,42,0.08)] px-2.5 sm:px-3.5 py-1.5 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onExit}
-          className="px-3.5 py-1.5 rounded-xl bg-[#4F84BF] hover:bg-[#4273AB] text-white font-bold text-[0.84em] flex items-center gap-1.5 cursor-pointer sl-btn-clay"
+          aria-label={tFor(settings.language, "back")}
+          className="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-[#4F84BF] hover:bg-[#4273AB] text-white font-bold text-[0.82em] sm:text-[0.84em] flex items-center gap-1.5 shrink-0 cursor-pointer sl-btn-clay"
         >
-          <ArrowLeft className="w-4 h-4" />
-          <span>{tFor(settings.language, "back")}</span>
+          <ArrowLeft className="w-4 h-4 shrink-0" />
+          <span className="hidden min-[380px]:inline">{tFor(settings.language, "back")}</span>
         </button>
 
-        <div className="min-w-0 text-center">
-          <p className="text-[0.7em] font-extrabold uppercase tracking-wider text-[#4F84BF]">
+        <div className="min-w-0 flex-1 text-center px-1">
+          <p className="text-[0.66em] sm:text-[0.7em] font-extrabold uppercase tracking-wider text-[#4F84BF] truncate">
             {getGradeLabel(grade, settings.language)} · {grade.streamCode}
           </p>
-          <h1 className="text-[0.98em] font-extrabold truncate text-[#1E293B]">{stageLabel}</h1>
+          <h1 className="text-[0.9em] sm:text-[0.98em] font-extrabold truncate text-[#1E293B]">{stageLabel}</h1>
         </div>
 
         <button
           type="button"
           onClick={() => replayFnRef.current?.()}
-          className="px-3.5 py-1.5 rounded-xl bg-[#4F84BF] hover:bg-[#4273AB] text-white font-bold text-[0.84em] flex items-center gap-1.5 cursor-pointer sl-btn-clay"
+          aria-label={tFor(settings.language, "listen")}
+          className="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-[#4F84BF] hover:bg-[#4273AB] text-white font-bold text-[0.84em] flex items-center gap-1.5 shrink-0 cursor-pointer sl-btn-clay"
         >
-          <Volume2 className={`w-4 h-4 ${voice.speaking ? "sl-pulse" : ""}`} />
+          <Volume2 className={`w-4 h-4 shrink-0 ${voice.speaking ? "sl-pulse" : ""}`} />
           <span className="hidden sm:inline">{tFor(settings.language, "listen")}</span>
         </button>
       </header>
@@ -5577,7 +5842,7 @@ function GameEngine({
         <main
           className={`w-full flex flex-col ${
             stage === "play"
-              ? "flex-1 min-h-full px-3 sm:px-4 lg:px-5 py-2.5 sm:py-3.5 lg:py-4"
+              ? "md:flex-1 md:min-h-full px-2.5 sm:px-4 lg:px-5 py-2.5 sm:py-3.5 lg:py-4 pb-6"
               : "min-h-full max-w-4xl mx-auto p-3 sm:p-4"
           }`}
         >
@@ -5645,7 +5910,7 @@ function GameEngine({
           {/* Stage 3–4: Interactive Gameplay (Coach Rail on Left, Full-Viewport Game Board) */}
           {stage === "play" && (
             <GameCoachContext.Provider value={coachCtxValue}>
-              <div className="w-full flex-1 min-h-0 flex flex-col md:flex-row gap-3 sm:gap-4 lg:gap-5 items-stretch">
+              <div className="w-full md:flex-1 md:min-h-0 flex flex-col md:flex-row gap-3 sm:gap-4 lg:gap-5 items-stretch">
                 <GameCoachPanel
                   coach={coach}
                   onHint={() => coachHintRef.current?.()}
@@ -5653,7 +5918,7 @@ function GameEngine({
                   language={settings.language}
                   customArt={customArt}
                 />
-                <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-white rounded-[24px] sm:rounded-[30px] border border-[#E2E8F0] p-3.5 sm:p-5 lg:p-6 sl-card-clay">
+                <div className="md:flex-1 min-w-0 md:min-h-0 flex flex-col bg-white rounded-[22px] sm:rounded-[30px] border border-[#E2E8F0] p-3 sm:p-5 lg:p-6 sl-card-clay">
                   {grade.id === "kg" && (
                     <KGColourGardenGame level={level} settings={settings} voice={voice} sounds={sounds} onWin={handleWin} customArt={customArt} />
                   )}
