@@ -1,0 +1,19 @@
+rules_version = '2';
+
+// Development / classroom-demo Firestore rules for SparkLearn.
+// IMPORTANT: Before deploying for real children's data on the public internet,
+// enable Firebase Authentication and restrict reads/writes to authenticated
+// teacher/student roles so student records and passwords are not publicly readable.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /students/{studentUid} {
+      allow read, write: if true;
+    }
+    match /studentProgress/{studentUid} {
+      allow read, write: if true;
+    }
+    match /settings/{settingId} {
+      allow read, write: if true;
+    }
+  }
+}
